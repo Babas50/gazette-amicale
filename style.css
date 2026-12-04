@@ -368,3 +368,8 @@ textarea { resize: vertical; min-height: 90px; line-height: 1.4; }
 .modal-box .gate-err { color: #b3261e; font-size: 13px; min-height: 0; margin: 4px 0; }
 .modal-box .gate-err:empty { display: none; }
 .modal-box .gate-hint { font-size: 13px; color: var(--muted); }
+
+/* Conséquences : une seule couleur d'alerte, une idée par ligne */
+.block.cons .rich li { margin-bottom: calc(4px * var(--fs)); }
+.block.cons .rich li::marker { color: var(--danger); }
+.block.cons .rich li b { color: var(--danger); }

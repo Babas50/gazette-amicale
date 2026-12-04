@@ -48,15 +48,14 @@ const SCHEMAS = {
     properties: {
       consequences: {
         type: 'array',
-        description: "Conséquences si aucune réparation n'est faite. Retiens uniquement les cibles réellement concernées, parmi : Logement, Personnes, Véhicules, Bailleur, Assurances, Bâtiment, Sécurité, Environnement. 2 à 5 éléments.",
+        description: "2 ou 3 lignes au maximum, une seule phrase chacune. Retiens seulement ce qui pèse vraiment. La dernière ligne est toujours « Responsabilité du bailleur ».",
         items: {
           type: 'object',
           properties: {
-            cible: { type: 'string' },
-            gravite: { type: 'string', enum: ['Faible', 'Modérée', 'Élevée', 'Critique'] },
-            explication: { type: 'string', description: 'Une ou deux phrases concrètes.' },
+            cible: { type: 'string', enum: ['Santé', 'Sécurité', 'Logement et bâtiment', 'Véhicules', 'Responsabilité du bailleur'] },
+            phrase: { type: 'string', description: 'Une seule phrase concrète et courte (25 mots au plus), sans point d’exclamation.' },
           },
-          required: ['cible', 'gravite', 'explication'],
+          required: ['cible', 'phrase'],
           additionalProperties: false,
         },
       },
@@ -93,9 +92,12 @@ function prompt(task, p) {
       return `${base}\n\nEstime le coût de la réparation de ce problème : d'abord une réparation rapide, ` +
         `puis le coût probable si la réparation est reportée d'environ 6 mois (aggravation).`;
     case 'consequences':
-      return `${base}\n\nÉvalue les conséquences si aucune réparation n'est effectuée, selon le cas : ` +
-        `pour le logement, les personnes, les véhicules, le bailleur, les assurances, etc. ` +
-        `Indique pour chacune un niveau de gravité.`;
+      return `${base}\n\nIndique ce qui se passera si rien n'est réparé, pour convaincre le bailleur d'agir. ` +
+        `2 ou 3 lignes au maximum, une phrase par ligne, dans cet ordre : d'abord la santé ou la sécurité des occupants si elles sont concernées, ` +
+        `puis le logement et le bâtiment (ou les véhicules), et toujours en dernier la responsabilité du bailleur. ` +
+        `Pour cette dernière ligne : rappelle que l'entretien et la salubrité des lieux incombent au bailleur, ` +
+        `et mentionne les signalements déjà faits seulement s'ils figurent dans les informations fournies. ` +
+        `Pas d'hypothèse lointaine (assurances, procès), pas de niveau de gravité, pas d'accusation.`;
     case 'rewrite':
       return `Voici un passage de la partie « ${p.zone} » de la gazette :\n\n${p.texte}\n\n` +
         `Contexte du problème :\n${base}\n\nRéécris ce passage en langage clair, sans changer les faits ni les montants.`;

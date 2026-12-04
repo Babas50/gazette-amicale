@@ -29,7 +29,7 @@ const DEFAULT_LABELS = {
   infoText: 'Les textes sont rédigés par les membres de l’Amicale, puis reformulés en langage clair avec l’aide d’une intelligence artificielle (IA). L’IA sert aussi à estimer le coût des réparations et les conséquences des dommages. Ces estimations sont indicatives : elles ne remplacent ni un devis ni l’avis d’un professionnel.',
   resolvedLabel: 'Réglé le',
   cost: 'Combien coûterait la réparation ?',
-  cons: 'Que se passe-t-il si rien n’est fait ?',
+  cons: 'Si rien n’est fait',
   empty: 'Aucun problème dans cette partie pour ce numéro.',
   toc: 'Sommaire',
   partWord: 'Partie',
@@ -1023,9 +1023,12 @@ function costsHtml(r) {
   return '<ul>' + r.lignes.map((l) =>
     `<li><b>${esc(l.libelle)}</b> : <span class="amount">${esc(l.montant)}</span>. ${esc(l.detail)}</li>`).join('') + '</ul>';
 }
+// Trois lignes au plus, une phrase chacune, la responsabilité du bailleur en dernier
 function consHtml(r) {
-  return '<ul>' + r.consequences.map((c) =>
-    `<li><b>${esc(c.cible)}</b> <span class="sev ${sevClass(c.gravite)}">${esc(c.gravite)}</span> ${esc(c.explication)}</li>`).join('') + '</ul>';
+  const bailleur = (c) => /bailleur/i.test(c.cible) ? 1 : 0;
+  const items = [...r.consequences].sort((x, y) => bailleur(x) - bailleur(y)).slice(-3);
+  return '<ul>' + items.map((c) =>
+    `<li><b>${esc(c.cible)}</b> : ${esc(c.phrase ?? c.explication ?? '')}</li>`).join('') + '</ul>';
 }
 
 async function callAi(task, payload) {
@@ -1070,6 +1073,35 @@ async function runAi(task, p, btn) {
     btn.textContent = label;
     renderKeepScroll();
   }
+}
+
+// Refait le bloc « Si rien n'est fait » de tous les problèmes du brouillon (nouveau format court)
+async function redoAllConsequences() {
+  const g = G();
+  if (!g.draft) { toast('Réservé aux brouillons : les gazettes publiées ne sont pas modifiées.', true); return; }
+  if (!(await api.getKey())) { toast('Ajoutez d’abord votre clé API Claude dans les Réglages.', true); openSettings(); return; }
+  const list = g.problems.filter((p) => p.status !== 'resolved' && (p.notes || htmlToText(p.description) || p.title));
+  if (!list.length) { toast('Aucun problème à traiter.', true); return; }
+  if (!(await confirmBox('Refaire les conséquences ?', `L’IA va réécrire le bloc « ${L().cons} » des ${list.length} problèmes non réglés de ce brouillon, au format court (3 lignes au plus). Coût : quelques centimes par problème.`, 'Lancer'))) return;
+  let done = 0, failed = 0;
+  const queue = [...list];
+  const worker = async () => {
+    while (queue.length) {
+      const p = queue.shift();
+      try {
+        p.consequences = consHtml(await callAi('consequences', aiPayload(p)));
+        done++;
+      } catch (e) {
+        failed++;
+        if (failed === 1) toast(cleanErr(e), true);
+      }
+      document.getElementById('saveState').textContent = `IA : ${done + failed} / ${list.length}`;
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  markDirty();
+  renderKeepScroll();
+  toast(failed ? `${done} problèmes mis à jour, ${failed} en échec (relancez).` : `${done} problèmes mis à jour. Relisez et corrigez si besoin.`, !!failed);
 }
 
 function cleanErr(e) {
@@ -1434,6 +1466,8 @@ function migrate(data) {
         old.infoTitle = ''; old.infoText = ''; old.dateNote = '';
       }
     }
+    // Bloc « conséquences » simplifié : le libellé change dans les brouillons seulement
+    if (g.draft && old.cons === 'Que se passe-t-il si rien n’est fait ?') old.cons = DEFAULT_LABELS.cons;
     g.labels = { ...DEFAULT_LABELS, ...old };
     g.sections = { ...defaultSections(), ...(g.sections || {}) };
     g.coverPhotos = g.coverPhotos || [];
@@ -1479,6 +1513,7 @@ async function init() {
     menu.classList.add('hidden');
     if (act === 'settings') openSettings();
     if (act === 'changeDir') changeDataDir();
+    if (act === 'redoCons') redoAllConsequences();
     if (act === 'backup') {
       try {
         await saveNow();
