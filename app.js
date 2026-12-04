@@ -670,9 +670,12 @@ function buildProblemPage(p, key, idx, no, total) {
   const g = G(), l = L();
   const page = pageShell('problem sec-' + key, { type: 'problem', id: p.id }, { 'data-pid': p.id, 'data-sel': 'p:' + p.id });
   const titleEl = editable('span', p, 'title', { rerender: true, ph: 'Titre du problème' });
-  const metaDate = h('div', { class: 'meta' },
-    editable('span', l, 'dateLabel', { rerender: false }), ' ', h('b', null, fmtDate(p.date) || '—'), l.dateNote ? '*' : null,
-    p.status === 'resolved' ? h('span', { class: 'resolved-note' }, `${l.resolvedLabel} ${p.resolvedDate ? fmtDate(p.resolvedDate) : ''}`.trim()) : null);
+  // La date de signalement figure déjà dans le titre (suivie de « * ») : la ligne de date n'est gardée
+  // que pour les numéros publiés sans note, qui restent identiques
+  const resolvedNote = p.status === 'resolved' ? h('span', { class: 'resolved-note' }, `${l.resolvedLabel} ${p.resolvedDate ? fmtDate(p.resolvedDate) : ''}`.trim()) : null;
+  const metaDate = l.dateNote
+    ? (resolvedNote ? h('div', { class: 'meta' }, resolvedNote) : null)
+    : h('div', { class: 'meta' }, editable('span', l, 'dateLabel', { rerender: false }), ' ', h('b', null, fmtDate(p.date) || '—'), resolvedNote);
   const block = (cls, ico, labelKey, field, ph, aiZone) => h('section', { class: 'block ' + cls },
     h('h3', null, h('span', { class: 'ico' }, ico), editable('span', l, labelKey, { rerender: true })),
     cls === 'desc' ? metaDate : null,
@@ -681,7 +684,7 @@ function buildProblemPage(p, key, idx, no, total) {
 
   page.append(
     band(key, idx),
-    h('div', { class: 'ptitle' }, h('span', { class: 'prefix' }, `${l.constat} ${fmtDate(p.date)} – `), titleEl),
+    h('div', { class: 'ptitle' }, h('span', { class: 'prefix' }, `${l.constat} ${fmtDate(p.date)}${l.dateNote ? '*' : ''} – `), titleEl),
     h('div', { class: 'pbody' },
       block('desc', '!', 'desc', 'description', 'Décrivez le problème (ou écrivez vos notes à droite et cliquez sur « Tout préparer avec l’IA »).'),
       block('cost', '€', 'cost', 'cost', 'Estimation du coût de la réparation (bouton « Estimer les coûts » à droite).'),
