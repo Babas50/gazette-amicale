@@ -22,7 +22,7 @@ const DEFAULT_SETTINGS = {
 
 const DEFAULT_LABELS = {
   constat: 'Signalé à l’Amicale le',
-  desc: 'Ce que nous avons constaté',
+  desc: 'Description du problème',
   dateLabel: 'Signalé à l’Amicale le :',
   dateNote: '* Date à laquelle l’Amicale a été informée. Le désordre est bien souvent plus ancien et a généralement déjà été signalé, souvent à plusieurs reprises, au bailleur ou à son représentant, au gardien et aux responsables qui interviennent sur la résidence.',
   infoTitle: 'Comment cette gazette est préparée',
@@ -1471,6 +1471,7 @@ function migrate(data) {
     }
     // Bloc « conséquences » simplifié : le libellé change dans les brouillons seulement
     if (g.draft && old.cons === 'Que se passe-t-il si rien n’est fait ?') old.cons = DEFAULT_LABELS.cons;
+    if (g.draft && old.desc === 'Ce que nous avons constaté') old.desc = DEFAULT_LABELS.desc;
     g.labels = { ...DEFAULT_LABELS, ...old };
     g.sections = { ...defaultSections(), ...(g.sections || {}) };
     g.coverPhotos = g.coverPhotos || [];
