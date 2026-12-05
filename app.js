@@ -1541,8 +1541,6 @@ async function init() {
   document.getElementById('btnPdf').addEventListener('click', () => exportPdf(false));
   document.getElementById('btnPdfLight').addEventListener('click', () => exportPdf(true));
   const menu = document.getElementById('menu');
-  // « Envoyer une sauvegarde » : seulement sur Android (vers kDrive, e-mail…), inutile sur PC
-  if (!(/Android/i.test(navigator.userAgent) && api.canShareFiles())) menu.querySelector('[data-act="share"]')?.remove();
   document.getElementById('btnMenu').addEventListener('click', (e) => { e.stopPropagation(); menu.classList.toggle('hidden'); });
   document.addEventListener('click', () => menu.classList.add('hidden'));
   menu.addEventListener('click', async (e) => {
@@ -1555,24 +1553,6 @@ async function init() {
       try {
         const f = await api.backupExport(saveNow);
         if (f) toastOk(`Sauvegarde complète terminée : ${f.name} (${fmtSize(f.size)})`);
-      } catch (err) { toast(cleanErr(err), true); }
-    }
-    if (act === 'share') {
-      try {
-        await saveNow();
-        toast('Préparation de la sauvegarde…');
-        const file = await api.prepareShare();
-        modal((box, close) => {
-          box.append(
-            h('h2', null, 'Sauvegarde prête'),
-            h('p', null, `${file.name} (${Math.round(file.size / 1e5) / 10} Mo). Choisissez ensuite kDrive, la messagerie ou un autre support.`),
-            h('div', { class: 'actions' },
-              h('button', { onclick: close }, 'Annuler'),
-              h('button', { class: 'primary', onclick: async () => {
-                close();
-                try { if (await api.shareFile(file)) toastOk('Sauvegarde envoyée'); } catch (err) { toast(cleanErr(err), true); }
-              } }, 'Envoyer…')));
-        });
       } catch (err) { toast(cleanErr(err), true); }
     }
     if (act === 'restore') {

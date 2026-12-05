@@ -1,12 +1,11 @@
 # La Gazette de l'Amicale (version web installable)
 
 Application de préparation de la gazette d'une Amicale de locataires,
-installable sur PC (Chrome ou Edge) et sur Android (Chrome).
+installable sur PC Windows (Edge ou Chrome).
 
 ## Installer
-1. Ouvrir l'adresse GitHub Pages du dépôt dans Chrome ou Edge.
-2. PC : cliquer sur l'icône « Installer » dans la barre d'adresse.
-   Android : menu ⋮ puis « Ajouter à l'écran d'accueil » ou « Installer l'application ».
+1. Ouvrir l'adresse GitHub Pages du dépôt dans Edge ou Chrome, sur PC.
+2. Cliquer sur l'icône « Installer » dans la barre d'adresse (ou menu ⋯ > Applications > Installer).
 
 ## Où sont les données ?
 Jamais sur GitHub. Au premier lancement, l'appli propose :
@@ -23,7 +22,6 @@ Menu ☰ Plus :
 - « Faire une sauvegarde complète » : fichier `.zip` (gazettes et photos), enregistré dans le dossier de son choix
   (la fenêtre s'ouvre sur le dernier dossier utilisé). Une infobulle verte confirme la fin.
 - « Restaurer une sauvegarde complète » : relit un `.zip` (aussi ceux de l'appli PC 1.3).
-- « Envoyer une sauvegarde » (Android seulement) : partage du `.zip` vers kDrive, la messagerie…
 
 ## Précautions
 - Ne pas ouvrir le même dossier dans deux appareils ou deux applis en même temps : la dernière écriture l'emporte.

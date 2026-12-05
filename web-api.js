@@ -286,28 +286,6 @@
   }
 
 
-  // Partage (Android : « Enregistrer dans kDrive », e-mail…)
-  const canShareFiles = () => {
-    try {
-      return !!navigator.canShare && navigator.canShare({ files: [new File([''], 'x.zip', { type: 'application/zip' })] });
-    } catch {
-      return false;
-    }
-  };
-  // En deux temps : le partage exige un clic récent, et la fabrication du fichier peut être longue
-  async function prepareShare() {
-    return new File([await buildBackupZip()], backupName(), { type: 'application/zip' });
-  }
-  async function shareFile(file) {
-    try {
-      await navigator.share({ files: [file], title: file.name });
-      return file.name;
-    } catch (e) {
-      if (e.name === 'AbortError') return null;
-      throw e;
-    }
-  }
-
   async function backupRestore() {
     const [f] = await pickFiles({ accept: '.zip,application/zip' });
     if (!f) return null;
@@ -456,7 +434,6 @@
     ready,
     isWeb: true,
     folderSupported,
-    canShareFiles,
     load,
     save,
     photoUrl,
@@ -527,8 +504,6 @@
       return window.GazetteAI.run(task, { ...payload, images }, { apiKey, model: options.model });
     },
     backupExport,
-    prepareShare,
-    shareFile,
     backupRestore,
   };
 })();
