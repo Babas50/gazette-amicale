@@ -1081,11 +1081,12 @@ async function runAi(task, p, btn) {
 // Refait le bloc « Si rien n'est fait » de tous les problèmes du brouillon (nouveau format court)
 async function redoAllConsequences() {
   const g = G();
-  if (!g.draft) { toast('Réservé aux brouillons : les gazettes publiées ne sont pas modifiées.', true); return; }
+  const latest = Math.max(...state.data.gazettes.map((x) => x.number));
+  if (!g.draft && g.number !== latest) { toast('Réservé aux brouillons et au dernier numéro : les anciens numéros ne sont pas modifiés.', true); return; }
   if (!(await api.getKey())) { toast('Ajoutez d’abord votre clé API Claude dans les Réglages.', true); openSettings(); return; }
   const list = g.problems.filter((p) => p.status !== 'resolved' && (p.notes || htmlToText(p.description) || p.title));
   if (!list.length) { toast('Aucun problème à traiter.', true); return; }
-  if (!(await confirmBox('Refaire les conséquences ?', `L’IA va réécrire le bloc « ${L().cons} » des ${list.length} problèmes non réglés de ce brouillon, au format court (3 lignes au plus). Coût : quelques centimes par problème.`, 'Lancer'))) return;
+  if (!(await confirmBox('Refaire les conséquences ?', `L’IA va réécrire le bloc « ${L().cons} » des ${list.length} problèmes non réglés de la gazette n°${g.number}, au format court (3 lignes au plus). Coût : quelques centimes par problème.`, 'Lancer'))) return;
   let done = 0, failed = 0;
   const queue = [...list];
   const worker = async () => {
@@ -1180,6 +1181,7 @@ async function openSettings() {
   const s = S();
   const key = await api.getKey();
   const dir = await api.dataDir();
+  let backupDir = await api.backupDirName();
   modal((box, close) => {
     const inp = (k, type = 'text') => { const e = h('input', { type, value: s[k] || '' }); e.dataset.k = k; return e; };
     const keyIn = h('input', { type: 'password', value: key, placeholder: 'sk-ant-…' });
@@ -1207,6 +1209,18 @@ async function openSettings() {
         h('div', { class: 'row', style: { display: 'flex', gap: '6px', marginTop: '6px' } },
           api.folderSupported ? h('button', { onclick: () => { close(); changeDataDir(); } }, 'Changer de dossier…') : null,
           api.folderSupported ? null : h('small', null, 'Ce navigateur ne permet pas de choisir un dossier : les gazettes restent dans ce navigateur. Faites des sauvegardes régulières.'))),
+      api.folderSupported ? h('label', null, 'Dossier des sauvegardes complètes (sur cet appareil)') : null,
+      api.folderSupported ? (() => {
+        const code = h('code', null, backupDir || 'Aucun : le dossier est demandé à chaque sauvegarde');
+        const clear = h('button', { onclick: async () => { await api.clearBackupDir(); backupDir = ''; code.textContent = 'Aucun : le dossier est demandé à chaque sauvegarde'; clear.style.display = 'none'; } }, 'Ne plus utiliser');
+        if (!backupDir) clear.style.display = 'none';
+        return h('div', { class: 'dir-box' }, code,
+          h('div', { class: 'row', style: { display: 'flex', gap: '6px', marginTop: '6px' } },
+            h('button', { onclick: async () => {
+              try { const n = await api.chooseBackupDir(); if (n) { backupDir = n; code.textContent = n; clear.style.display = ''; } } catch (e) { toast(cleanErr(e), true); }
+            } }, 'Choisir le dossier…'), clear),
+          h('small', null, 'Les sauvegardes (menu ☰ Plus) y sont enregistrées directement : kDrive, clé USB, disque externe… Les PDF, eux, s’enregistrent depuis la fenêtre d’impression, dans le dossier de votre choix.'));
+      })() : null,
       h('label', null, 'Clé API Claude (pour l’assistant IA)'), keyIn,
       h('p', { style: { fontSize: '12px', color: '#5d6b7a', margin: '4px 0' } },
         'À créer sur console.anthropic.com (rubrique API Keys). Elle reste dans ce navigateur, sur cet appareil : elle n’est jamais envoyée ailleurs qu’à l’IA. Chaque problème préparé par l’IA coûte quelques centimes.'),
@@ -1346,19 +1360,28 @@ function fillGazetteSelect() {
   sel.value = state.gid;
 }
 
-async function exportPdf() {
+async function exportPdf(light) {
   state.selPhoto = null;
   refreshPhotoSel();
   document.activeElement?.blur();
   document.querySelectorAll('.page.selected').forEach((p) => p.classList.remove('selected'));
   await saveNow();
   const g = G();
-  const name = `${g.date.replace(/-/g, '')}-Gazette n°${g.number}${g.draft ? ' (brouillon)' : ''}.pdf`;
+  const name = `${g.date.replace(/-/g, '')}-Gazette n°${g.number}${g.draft ? ' (brouillon)' : ''}${light ? ' (léger)' : ''}.pdf`;
   const over = [...document.querySelectorAll('.page[data-over="1"]')].length;
   if (over && !(await confirmBox('Certains textes dépassent', `${over} page(s) ont un texte trop long qui sera coupé. Exporter quand même ?`, 'Exporter'))) return;
   try {
+    let restore = null;
+    if (light) {
+      toast('Préparation du PDF léger…');
+      restore = await api.lightenImages(document.getElementById('pages'));
+    }
     toast('Dans la fenêtre d’impression, choisissez « Enregistrer au format PDF ».');
-    await api.exportPdf(name);
+    try {
+      await api.exportPdf(name);
+    } finally {
+      if (restore) restore();
+    }
   } catch (e) {
     toast(cleanErr(e), true);
   }
@@ -1456,6 +1479,12 @@ function setZoom(z) {
   document.getElementById('zoomVal').textContent = Math.round(state.zoom * 100) + ' %';
 }
 
+// Remplace les anciens libellés par défaut par les nouveaux (un libellé modifié à la main est gardé)
+function upgradeLabels(l) {
+  const OLD = { constat: 'Constat du', dateLabel: 'Date du constat :', cons: 'Que se passe-t-il si rien n’est fait ?', desc: 'Ce que nous avons constaté' };
+  for (const [k, v] of Object.entries(OLD)) if (l[k] === v) l[k] = DEFAULT_LABELS[k];
+}
+
 function migrate(data) {
   data.settings = { ...DEFAULT_SETTINGS, ...(data.settings || {}) };
   for (const g of data.gazettes) {
@@ -1470,13 +1499,21 @@ function migrate(data) {
       }
     }
     // Bloc « conséquences » simplifié : le libellé change dans les brouillons seulement
-    if (g.draft && old.cons === 'Que se passe-t-il si rien n’est fait ?') old.cons = DEFAULT_LABELS.cons;
-    if (g.draft && old.desc === 'Ce que nous avons constaté') old.desc = DEFAULT_LABELS.desc;
+    if (g.draft) upgradeLabels(old);
     g.labels = { ...DEFAULT_LABELS, ...old };
     g.sections = { ...defaultSections(), ...(g.sections || {}) };
     g.coverPhotos = g.coverPhotos || [];
     g.coverZone = g.coverZone || 0.33;
     if (g.draft === undefined) g.draft = false;
+  }
+  // Le dernier numéro reçoit les nouvelles mentions et le nouveau format, même s'il est déjà définitif
+  // (une seule fois, pour ne pas revenir sur un choix fait ensuite à la main)
+  if (!data.mentionsDernierNumero && data.gazettes.length) {
+    const last = data.gazettes.reduce((a, b) => (b.number > a.number ? b : a));
+    const l = last.labels;
+    if (!l.infoText) for (const k of ['infoTitle', 'infoText', 'dateNote']) l[k] = DEFAULT_LABELS[k];
+    upgradeLabels(l);
+    data.mentionsDernierNumero = true;
   }
   return data;
 }
@@ -1505,7 +1542,8 @@ async function init() {
   document.getElementById('btnNewGazette').addEventListener('click', createNextGazette);
   document.getElementById('zoomIn').addEventListener('click', () => setZoom(state.zoom + 0.1));
   document.getElementById('zoomOut').addEventListener('click', () => setZoom(state.zoom - 0.1));
-  document.getElementById('btnPdf').addEventListener('click', exportPdf);
+  document.getElementById('btnPdf').addEventListener('click', () => exportPdf(false));
+  document.getElementById('btnPdfLight').addEventListener('click', () => exportPdf(true));
   const menu = document.getElementById('menu');
   if (!api.canShareFiles()) menu.querySelector('[data-act="share"]')?.remove();
   if (!api.folderSupported) menu.querySelector('[data-act="changeDir"]')?.remove();
@@ -1520,8 +1558,7 @@ async function init() {
     if (act === 'redoCons') redoAllConsequences();
     if (act === 'backup') {
       try {
-        await saveNow();
-        const f = await api.backupExport();
+        const f = await api.backupExport(saveNow);
         if (f) toast('Sauvegarde enregistrée : ' + f);
       } catch (err) { toast(cleanErr(err), true); }
     }

@@ -7,6 +7,9 @@
 (() => {
   const DB_NAME = 'gazette-amicale';
   const KEY_STORAGE = 'gazette-cle-api';
+  // Photos du PDF léger : 1000 px au plus, JPEG qualité 0,6 (net à l'écran, poids divisé par 3 à 5 environ)
+  const LIGHT_MAX = 1000;
+  const LIGHT_QUALITY = 0.6;
   const IMAGE_ACCEPT = 'image/jpeg,image/png,image/gif,image/webp,image/bmp';
 
   // ---------- IndexedDB (réglages du navigateur, données du mode navigateur) ----------
@@ -275,8 +278,51 @@
   }
   const backupName = () => `Sauvegarde gazette ${new Date().toISOString().slice(0, 10)}.zip`;
 
-  async function backupExport() {
-    return saveBlob(buildBackupZip, backupName(), 'Sauvegarde de la gazette');
+  // Dossier des sauvegardes complètes : choisi une fois dans les Réglages, propre à cet appareil
+  async function backupDir() {
+    const h = await kvGet('backupDirHandle');
+    return h || null;
+  }
+  async function chooseBackupDir() {
+    if (!folderSupported) throw new Error('Ce navigateur ne permet pas de choisir un dossier.');
+    let handle;
+    try {
+      handle = await window.showDirectoryPicker({ id: 'gazette-sauvegardes', mode: 'readwrite' });
+    } catch (e) {
+      if (e.name === 'AbortError') return null;
+      throw e;
+    }
+    await kvSet('backupDirHandle', handle);
+    return handle.name;
+  }
+  async function clearBackupDir() { await kvDel('backupDirHandle'); }
+
+  async function uniqueName(dir, name) {
+    const exists = async (n) => { try { await dir.getFileHandle(n); return true; } catch { return false; } };
+    if (!(await exists(name))) return name;
+    const d = new Date();
+    const hm = `${String(d.getHours()).padStart(2, '0')}h${String(d.getMinutes()).padStart(2, '0')}`;
+    let n = name.replace(/\.zip$/, ` ${hm}.zip`);
+    for (let i = 2; await exists(n); i++) n = name.replace(/\.zip$/, ` ${hm} (${i}).zip`);
+    return n;
+  }
+
+  // beforeBuild : appelé une fois la destination choisie (le choix exige un clic récent), avant de fabriquer le .zip
+  async function backupExport(beforeBuild) {
+    const dir = await backupDir();
+    if (dir) {
+      let perm = await dir.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') perm = await dir.requestPermission({ mode: 'readwrite' }).catch(() => 'denied');
+      if (perm === 'granted') {
+        if (beforeBuild) await beforeBuild();
+        const name = await uniqueName(dir, backupName());
+        const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
+        await w.write(await buildBackupZip());
+        await w.close();
+        return `${dir.name}\\${name}`;
+      }
+    }
+    return saveBlob(async () => { if (beforeBuild) await beforeBuild(); return buildBackupZip(); }, backupName(), 'Sauvegarde de la gazette');
   }
 
   // Partage (Android : « Enregistrer dans kDrive », e-mail…)
@@ -475,6 +521,29 @@
       const [f] = await pickFiles({ accept: IMAGE_ACCEPT });
       return f ? storePhoto(f, extOf(f)) : null;
     },
+    // PDF léger : les photos des pages sont remplacées par des copies réduites le temps de l'impression.
+    // Renvoie la fonction qui remet les photos d'origine.
+    lightenImages: async (root) => {
+      const imgs = [...root.querySelectorAll('img')].filter((i) => i.src.startsWith('blob:'));
+      const byUrl = new Map([...photoCache.values()].map((c) => [c.url, c.blob]));
+      const made = new Map();
+      const originals = [];
+      for (const img of imgs) {
+        const blob = byUrl.get(img.src);
+        if (!blob) continue;
+        if (!made.has(img.src)) {
+          const bm = await loadImage(blob);
+          made.set(img.src, bm ? URL.createObjectURL(await toJpeg(bm, 0, LIGHT_MAX, LIGHT_QUALITY)) : img.src);
+        }
+        originals.push([img, img.src]);
+        img.src = made.get(img.src);
+      }
+      await Promise.all(originals.map(([img]) => img.decode().catch(() => {})));
+      return () => {
+        for (const [img, src] of originals) img.src = src;
+        for (const [orig, url] of made) if (url !== orig) URL.revokeObjectURL(url);
+      };
+    },
     // PDF : boîte d'impression du navigateur, « Enregistrer au format PDF »
     exportPdf: async (name) => {
       const title = document.title;
@@ -497,6 +566,9 @@
       return window.GazetteAI.run(task, { ...payload, images }, { apiKey, model: options.model });
     },
     backupExport,
+    backupDirName: async () => (await backupDir())?.name || '',
+    chooseBackupDir,
+    clearBackupDir,
     prepareShare,
     shareFile,
     backupRestore,
