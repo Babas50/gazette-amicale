@@ -1085,36 +1085,6 @@ async function runAi(task, p, btn) {
   }
 }
 
-// Refait le bloc « Si rien n'est fait » de tous les problèmes du brouillon (nouveau format court)
-async function redoAllConsequences() {
-  const g = G();
-  const latest = Math.max(...state.data.gazettes.map((x) => x.number));
-  if (!g.draft && g.number !== latest) { toast('Réservé aux brouillons et au dernier numéro : les anciens numéros ne sont pas modifiés.', true); return; }
-  if (!(await api.getKey())) { toast('Ajoutez d’abord votre clé API Claude dans les Réglages.', true); openSettings(); return; }
-  const list = g.problems.filter((p) => p.status !== 'resolved' && (p.notes || htmlToText(p.description) || p.title));
-  if (!list.length) { toast('Aucun problème à traiter.', true); return; }
-  if (!(await confirmBox('Refaire les conséquences ?', `L’IA va réécrire le bloc « ${L().cons} » des ${list.length} problèmes non réglés de la gazette n°${g.number}, au format court (3 lignes au plus). Coût : quelques centimes par problème.`, 'Lancer'))) return;
-  let done = 0, failed = 0;
-  const queue = [...list];
-  const worker = async () => {
-    while (queue.length) {
-      const p = queue.shift();
-      try {
-        p.consequences = consHtml(await callAi('consequences', aiPayload(p)));
-        done++;
-      } catch (e) {
-        failed++;
-        if (failed === 1) toast(cleanErr(e), true);
-      }
-      document.getElementById('saveState').textContent = `IA : ${done + failed} / ${list.length}`;
-    }
-  };
-  await Promise.all([worker(), worker(), worker()]);
-  markDirty();
-  renderKeepScroll();
-  toast(failed ? `${done} problèmes mis à jour, ${failed} en échec (relancez).` : `${done} problèmes mis à jour. Relisez et corrigez si besoin.`, !!failed);
-}
-
 function cleanErr(e) {
   return String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 }
@@ -1548,7 +1518,6 @@ async function init() {
     if (!act) return;
     menu.classList.add('hidden');
     if (act === 'settings') openSettings();
-    if (act === 'redoCons') redoAllConsequences();
     if (act === 'backup') {
       try {
         const f = await api.backupExport(saveNow);
