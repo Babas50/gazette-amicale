@@ -244,7 +244,8 @@
     if (window.showSaveFilePicker) {
       let handle;
       try {
-        handle = await window.showSaveFilePicker({ suggestedName, types: [{ description, accept: { 'application/zip': ['.zip'] } }] });
+        // id : la fenêtre s'ouvre sur le dernier dossier utilisé pour les sauvegardes
+        handle = await window.showSaveFilePicker({ id: 'gazette-sauvegarde', suggestedName, types: [{ description, accept: { 'application/zip': ['.zip'] } }] });
       } catch (e) {
         if (e.name === 'AbortError') return null;
         throw e;
@@ -253,7 +254,7 @@
       const w = await handle.createWritable();
       await w.write(blob);
       await w.close();
-      return handle.name;
+      return { name: handle.name, size: blob.size };
     }
     const blob = await makeBlob();
     const a = document.createElement('a');
@@ -263,7 +264,7 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    return suggestedName + ' (dans Téléchargements)';
+    return { name: suggestedName + ' (dans Téléchargements)', size: blob.size };
   }
 
   async function buildBackupZip() {
@@ -278,52 +279,12 @@
   }
   const backupName = () => `Sauvegarde gazette ${new Date().toISOString().slice(0, 10)}.zip`;
 
-  // Dossier des sauvegardes complètes : choisi une fois dans les Réglages, propre à cet appareil
-  async function backupDir() {
-    const h = await kvGet('backupDirHandle');
-    return h || null;
-  }
-  async function chooseBackupDir() {
-    if (!folderSupported) throw new Error('Ce navigateur ne permet pas de choisir un dossier.');
-    let handle;
-    try {
-      handle = await window.showDirectoryPicker({ id: 'gazette-sauvegardes', mode: 'readwrite' });
-    } catch (e) {
-      if (e.name === 'AbortError') return null;
-      throw e;
-    }
-    await kvSet('backupDirHandle', handle);
-    return handle.name;
-  }
-  async function clearBackupDir() { await kvDel('backupDirHandle'); }
-
-  async function uniqueName(dir, name) {
-    const exists = async (n) => { try { await dir.getFileHandle(n); return true; } catch { return false; } };
-    if (!(await exists(name))) return name;
-    const d = new Date();
-    const hm = `${String(d.getHours()).padStart(2, '0')}h${String(d.getMinutes()).padStart(2, '0')}`;
-    let n = name.replace(/\.zip$/, ` ${hm}.zip`);
-    for (let i = 2; await exists(n); i++) n = name.replace(/\.zip$/, ` ${hm} (${i}).zip`);
-    return n;
-  }
-
   // beforeBuild : appelé une fois la destination choisie (le choix exige un clic récent), avant de fabriquer le .zip
   async function backupExport(beforeBuild) {
-    const dir = await backupDir();
-    if (dir) {
-      let perm = await dir.queryPermission({ mode: 'readwrite' });
-      if (perm !== 'granted') perm = await dir.requestPermission({ mode: 'readwrite' }).catch(() => 'denied');
-      if (perm === 'granted') {
-        if (beforeBuild) await beforeBuild();
-        const name = await uniqueName(dir, backupName());
-        const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
-        await w.write(await buildBackupZip());
-        await w.close();
-        return `${dir.name}\\${name}`;
-      }
-    }
+    kvDel('backupDirHandle').catch(() => {}); // ancien réglage, retiré
     return saveBlob(async () => { if (beforeBuild) await beforeBuild(); return buildBackupZip(); }, backupName(), 'Sauvegarde de la gazette');
   }
+
 
   // Partage (Android : « Enregistrer dans kDrive », e-mail…)
   const canShareFiles = () => {
@@ -566,9 +527,6 @@
       return window.GazetteAI.run(task, { ...payload, images }, { apiKey, model: options.model });
     },
     backupExport,
-    backupDirName: async () => (await backupDir())?.name || '',
-    chooseBackupDir,
-    clearBackupDir,
     prepareShare,
     shareFile,
     backupRestore,

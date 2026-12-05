@@ -20,9 +20,10 @@ La clé API Claude est enregistrée dans le navigateur de chaque appareil et n'e
 
 ## Sauvegardes
 Menu ☰ Plus :
-- « Faire une sauvegarde complète » : fichier `.zip` à enregistrer où l'on veut (clé USB, disque, cloud).
-- « Envoyer une sauvegarde » (Android) : partage du `.zip` vers kDrive, la messagerie…
-- « Restaurer une sauvegarde » : relit un `.zip` (aussi ceux de l'appli PC 1.3).
+- « Faire une sauvegarde complète » : fichier `.zip` (gazettes et photos), enregistré dans le dossier de son choix
+  (la fenêtre s'ouvre sur le dernier dossier utilisé). Une infobulle verte confirme la fin.
+- « Restaurer une sauvegarde complète » : relit un `.zip` (aussi ceux de l'appli PC 1.3).
+- « Envoyer une sauvegarde » (Android seulement) : partage du `.zip` vers kDrive, la messagerie…
 
 ## Précautions
 - Ne pas ouvrir le même dossier dans deux appareils ou deux applis en même temps : la dernière écriture l'emporte.

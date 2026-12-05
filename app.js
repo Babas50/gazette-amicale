@@ -158,6 +158,13 @@ function toast(msg, err) {
   document.getElementById('toasts').append(t);
   setTimeout(() => t.remove(), err ? 7000 : 3500);
 }
+// Confirmation bien visible (vert, 6 secondes)
+function toastOk(msg) {
+  const t = h('div', { class: 'toast ok' }, '✓ ' + msg);
+  document.getElementById('toasts').append(t);
+  setTimeout(() => t.remove(), 6000);
+}
+const fmtSize = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} Mo` : `${Math.max(1, Math.round(n / 1e3))} Ko`);
 
 // Texte brut d'un HTML (pour l'IA et le sommaire)
 function htmlToText(html) {
@@ -1181,7 +1188,6 @@ async function openSettings() {
   const s = S();
   const key = await api.getKey();
   const dir = await api.dataDir();
-  let backupDir = await api.backupDirName();
   modal((box, close) => {
     const inp = (k, type = 'text') => { const e = h('input', { type, value: s[k] || '' }); e.dataset.k = k; return e; };
     const keyIn = h('input', { type: 'password', value: key, placeholder: 'sk-ant-…' });
@@ -1204,23 +1210,13 @@ async function openSettings() {
       h('div', { class: 'row', style: { display: 'flex', gap: '6px' } },
         h('button', { onclick: async () => { const r = await api.chooseLogo(); if (r) { logo = r.file; logoImg.src = photoUrl(r.file); } } }, 'Changer le logo…'),
         h('button', { onclick: () => { logo = null; logoImg.src = 'assets/logo.png'; } }, 'Logo d’origine')),
-      h('label', null, 'Dossier où sont enregistrées les gazettes et les photos'),
+      h('label', null, 'Dossier des gazettes et des photos'),
       h('div', { class: 'dir-box' }, h('code', null, dir),
         h('div', { class: 'row', style: { display: 'flex', gap: '6px', marginTop: '6px' } },
           api.folderSupported ? h('button', { onclick: () => { close(); changeDataDir(); } }, 'Changer de dossier…') : null,
-          api.folderSupported ? null : h('small', null, 'Ce navigateur ne permet pas de choisir un dossier : les gazettes restent dans ce navigateur. Faites des sauvegardes régulières.'))),
-      api.folderSupported ? h('label', null, 'Dossier des sauvegardes complètes (sur cet appareil)') : null,
-      api.folderSupported ? (() => {
-        const code = h('code', null, backupDir || 'Aucun : le dossier est demandé à chaque sauvegarde');
-        const clear = h('button', { onclick: async () => { await api.clearBackupDir(); backupDir = ''; code.textContent = 'Aucun : le dossier est demandé à chaque sauvegarde'; clear.style.display = 'none'; } }, 'Ne plus utiliser');
-        if (!backupDir) clear.style.display = 'none';
-        return h('div', { class: 'dir-box' }, code,
-          h('div', { class: 'row', style: { display: 'flex', gap: '6px', marginTop: '6px' } },
-            h('button', { onclick: async () => {
-              try { const n = await api.chooseBackupDir(); if (n) { backupDir = n; code.textContent = n; clear.style.display = ''; } } catch (e) { toast(cleanErr(e), true); }
-            } }, 'Choisir le dossier…'), clear),
-          h('small', null, 'Les sauvegardes (menu ☰ Plus) y sont enregistrées directement : kDrive, clé USB, disque externe… Les PDF, eux, s’enregistrent depuis la fenêtre d’impression, dans le dossier de votre choix.'));
-      })() : null,
+          api.folderSupported ? null : h('small', null, 'Ce navigateur ne permet pas de choisir un dossier : les gazettes restent dans ce navigateur. Faites des sauvegardes régulières.')),
+        h('p', { style: { fontSize: '12px', color: '#5d6b7a', margin: '6px 0 0' } },
+          'Les gazettes et les photos y sont enregistrées automatiquement à chaque modification. Ce dossier contient vos données de travail : rangez vos sauvegardes complètes (menu ☰ Plus) dans un autre dossier.')),
       h('label', null, 'Clé API Claude (pour l’assistant IA)'), keyIn,
       h('p', { style: { fontSize: '12px', color: '#5d6b7a', margin: '4px 0' } },
         'À créer sur console.anthropic.com (rubrique API Keys). Elle reste dans ce navigateur, sur cet appareil : elle n’est jamais envoyée ailleurs qu’à l’IA. Chaque problème préparé par l’IA coûte quelques centimes.'),
@@ -1439,7 +1435,7 @@ async function restoreBackup() {
     state.sel = { type: 'cover' };
     afterGazetteChange();
     await saveNow();
-    toast('Sauvegarde restaurée');
+    toastOk('Restauration terminée : ' + state.data.gazettes.length + ' gazette(s) récupérée(s).');
   } catch (err) { toast(cleanErr(err), true); }
 }
 
@@ -1545,8 +1541,8 @@ async function init() {
   document.getElementById('btnPdf').addEventListener('click', () => exportPdf(false));
   document.getElementById('btnPdfLight').addEventListener('click', () => exportPdf(true));
   const menu = document.getElementById('menu');
-  if (!api.canShareFiles()) menu.querySelector('[data-act="share"]')?.remove();
-  if (!api.folderSupported) menu.querySelector('[data-act="changeDir"]')?.remove();
+  // « Envoyer une sauvegarde » : seulement sur Android (vers kDrive, e-mail…), inutile sur PC
+  if (!(/Android/i.test(navigator.userAgent) && api.canShareFiles())) menu.querySelector('[data-act="share"]')?.remove();
   document.getElementById('btnMenu').addEventListener('click', (e) => { e.stopPropagation(); menu.classList.toggle('hidden'); });
   document.addEventListener('click', () => menu.classList.add('hidden'));
   menu.addEventListener('click', async (e) => {
@@ -1554,12 +1550,11 @@ async function init() {
     if (!act) return;
     menu.classList.add('hidden');
     if (act === 'settings') openSettings();
-    if (act === 'changeDir') changeDataDir();
     if (act === 'redoCons') redoAllConsequences();
     if (act === 'backup') {
       try {
         const f = await api.backupExport(saveNow);
-        if (f) toast('Sauvegarde enregistrée : ' + f);
+        if (f) toastOk(`Sauvegarde complète terminée : ${f.name} (${fmtSize(f.size)})`);
       } catch (err) { toast(cleanErr(err), true); }
     }
     if (act === 'share') {
@@ -1575,7 +1570,7 @@ async function init() {
               h('button', { onclick: close }, 'Annuler'),
               h('button', { class: 'primary', onclick: async () => {
                 close();
-                try { if (await api.shareFile(file)) toast('Sauvegarde envoyée'); } catch (err) { toast(cleanErr(err), true); }
+                try { if (await api.shareFile(file)) toastOk('Sauvegarde envoyée'); } catch (err) { toast(cleanErr(err), true); }
               } }, 'Envoyer…')));
         });
       } catch (err) { toast(cleanErr(err), true); }
