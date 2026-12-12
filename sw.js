@@ -1,5 +1,5 @@
 // Réseau d'abord (les mises à jour arrivent tout de suite), copie locale si pas de connexion.
-const CACHE = 'gazette-v1.6.1';
+const CACHE = 'gazette-v1.6.2';
 const FILES = [
   './', 'index.html', 'style.css', 'app.js', 'ai.js', 'web-api.js', 'register-sw.js',
   'vendor/jszip.min.js', 'manifest.webmanifest',
